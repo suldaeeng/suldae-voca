@@ -1949,14 +1949,27 @@ function gradeAnswer(opts){ return window.SEOLDAE_GRADE_V50(opts); }
 
  function openHome(){
    pendingCb=null;pendingTitle=null;
-   const r=shell();const P=path();const allowed=d=>true;
+   const r=shell();const P=path();const allowed=d=>true;const NX=P.started?curDay():null;
    const tiles=DAYS.filter(allowed).map(d=>{const p=store.get('d'+d,null);const done=store.get('done',{})[d];const tst=dayStatus(d).test;
      const rd=needRelearn(d),sc=scores()[d];const fin=!!(P.done[d]||P.order.includes(d)||(dayStatus(d).learn&&tst));const cls=rd?'day red':fin?'day fin':(done?'day done':(p?'day part':(tst?'day tested':'day')));const sub=rd?('재학습 '+sc.last+'점'):((done?'학습✓':(p?Math.round(p.pct||0)+'%':(VOCA[d].length+'개')))+(sc?' '+sc.last+'점':(tst?' 시험✓':'')));
-     return `<button class="${cls}" data-d="${esc(d)}">${dayLabel(d)}<small>${sub}</small></button>`;}).join('');
+     const isNx=d===NX;return `<button class="${cls}" data-d="${esc(d)}"${isNx?' style="outline:3px solid #f0b429;outline-offset:1px"':''}>${isNx?'⭐ ':''}${dayLabel(d)}<small>${isNx?'다음 차례':sub}</small></button>`;}).join('');
    r.innerHTML=`<div class="w"><div class="hd"><b>📅 ${UNIT} 고르기</b><button class="x" data-a="close">닫기</button></div>
    <div class="help">① <b>카드</b>로 단어와 뜻을 보고 발음을 들어요.<br>② <b>4지선다</b>로 뜻 고르기 → 영어 고르기<br>③ 마지막에 뜻을 보고 <b>영어를 직접 써요.</b><br>틀리면 한 단계 내려가서 조금 뒤에 다시 나와요.</div>
    <div class="days">${tiles||'<div class="ans">아직 끝낸 '+UNIT+'가 없어요.</div>'}</div></div>`;
-   r.onclick=e=>{const t=e.target.closest('[data-a],[data-d]');if(!t)return;if(t.dataset.a==='close')goHome();else if(t.dataset.d){const d=t.dataset.d,Q=path();if(Q.done[d]||Q.order.includes(d)){startDay(d);}else{Q.cur=dnum(d);if(!(Q.step&&Q.step.d===d))Q.step={d,s:'learn'};if(Q.pend==='cum')Q.cumLater=true;Q.started=true;savePath(Q);goHome();runToday();}}};
+   r.onclick=e=>{const t=e.target.closest('[data-a],[data-d]');if(!t)return;if(t.dataset.a==='close')goHome();else if(t.dataset.d){const d=t.dataset.d,Q=path();if(Q.done[d]||Q.order.includes(d)){startDay(d);}else{const go=()=>{const Q=path();Q.cur=dnum(d);if(!(Q.step&&Q.step.d===d))Q.step={d,s:'learn'};if(Q.pend==='cum')Q.cumLater=true;Q.started=true;savePath(Q);goHome();runToday();};const nx=curDay();if(nx&&nx!==d&&Q.started){confirmJump(d,nx,go);}else go();}}};
+ }
+ /* v5.5: 순서를 건너뛰는 DAY를 고르면 확인창 */
+ function lastDoneDay(){const P=path();const o=(P.order||[]).filter(d=>VOCA[d]);return o.length?o[o.length-1]:null;}
+ function confirmJump(d,nx,go){
+   const r=shell();const ld=lastDoneDay();
+   r.innerHTML=`<div class="w"><div class="hd"><b>✋ 잠깐! 순서를 확인하세요</b><button class="x" data-a="close">닫기</button></div>
+   <div class="card"><div class="kor" style="line-height:1.7">${ld?`마지막으로 끝낸 ${UNIT}: <b>${dayLabel(ld)}</b><br>`:''}지금 학습할 차례는 <b style="color:#0f6e56;font-size:1.25em">${dayLabel(nx)}</b>예요.<br><br>정말 건너뛰고 <b style="color:#d64541">${dayLabel(d)}</b> 학습할까요?<br><small>선생님이 건너뛰라고 했을 때만 누르세요.</small></div>
+   <button class="btn" data-a="next">${dayLabel(nx)} 학습하기 (추천)</button>
+   <button class="btn" data-a="jump" style="background:#fff !important;color:#d64541 !important;-webkit-text-fill-color:#d64541;border:2px solid #d64541;margin-top:10px">그래도 ${dayLabel(d)} 학습하기</button></div></div>`;
+   r.onclick=e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a;
+     if(a==='close')openHome();
+     if(a==='next'){goHome();runToday();}
+     if(a==='jump')go();};
  }
 
  function startDay(d){
@@ -2183,9 +2196,9 @@ function gradeAnswer(opts){ return window.SEOLDAE_GRADE_V50(opts); }
      panel.innerHTML=`<div class="sdpp-t">👋 ${esc(nm)}, 오늘 할 일</div>
      <button type="button" class="sdpp-go big" data-a="today">${T.label}<small>${T.sub}</small></button>
      <div class="sdpp-prog"><div class="bar"><i style="width:${(doneN/tot*100).toFixed(1)}%"></i></div>
-     <span>${doneN} / ${tot} ${UNIT} 완료${T.kind==='day'?` · 누적 테스트까지 ${nextCumIn()}개`:''}</span></div>
+     <span>${lastDoneDay()?'마지막: <b>'+dayLabel(lastDoneDay())+'</b> · ':''}${doneN} / ${tot} ${UNIT} 완료${T.kind==='day'?` · 누적 테스트까지 ${nextCumIn()}개`:''}</span></div>
      <div class="sdpp-links"><button type="button" data-a="review">📅 ${UNIT} 고르기</button><button type="button" data-a="log">내 기록</button><button type="button" data-a="teacher">선생님</button></div>
-     <div class="sdpp-note">아래에서 <b>어떤 ${UNIT}든</b> 바로 시험 볼 수 있어요. 시험이 <b>${LOW}점 미만</b>이면 그 ${UNIT}는 <span style="color:#d64541">빨간색</span>이 되고, 다시 학습해야 재시험을 볼 수 있어요. ${UNIT} ${CUM_EVERY}개를 시험 볼 때마다 <b>누적 테스트</b>가 있어요. (미루고 다음 ${UNIT}로 가도 돼요)</div>`;
+     <div class="sdpp-note"><b>⭐ 표시가 다음 차례</b>예요. 위의 큰 버튼을 누르면 순서대로 이어서 해요. 시험이 <b>${LOW}점 미만</b>이면 그 ${UNIT}는 <span style="color:#d64541">빨간색</span>이 되고, 다시 학습해야 재시험을 볼 수 있어요. ${UNIT} ${CUM_EVERY}개를 시험 볼 때마다 <b>누적 테스트</b>가 있어요. (미루고 다음 ${UNIT}로 가도 돼요)</div>`;
      if(T.kind==='cum'){const g=panel.querySelector('.sdpp-go.big');if(g)g.insertAdjacentHTML('afterend',`<button type="button" class="sdpp-skip" data-a="cumlater">나중에 하고 다음 ${UNIT} 학습하기 →</button>`);}
      if(T.kind!=='cum'&&P.pend==='cum'&&P.cumLater){const g=panel.querySelector('.sdpp-go.big');if(g)g.insertAdjacentHTML('afterend',`<button type="button" class="sdpp-skip" data-a="cumnow">🔁 미뤄둔 누적 테스트 보기</button>`);}
      if(T.kind==='rev'){const g=panel.querySelector('.sdpp-go.big');if(g)g.insertAdjacentHTML('afterend',`<button type="button" class="sdpp-skip" data-a="skippend">나중에 하고 다음 ${UNIT} 학습하기 →</button>`);}
